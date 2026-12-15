@@ -1,0 +1,629 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LedgerFlow — Personal Budget & Expense Tracker</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                    colors: {
+                        brand: {
+                            50: '#eef2ff',
+                            100: '#e0e7ff',
+                            500: '#6366f1',
+                            600: '#4f46e5',
+                            700: '#4338ca',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+</head>
+<body class="bg-slate-50 text-slate-900 font-sans antialiased min-h-screen flex flex-col selection:bg-brand-100 selection:text-brand-700">
+
+    <!-- Toast Notification Container (replaces alert/confirm) -->
+    <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+    <!-- Confirmation / Edit Modal -->
+    <div id="modal-backdrop" class="fixed inset-0 bg-slate-900/40 backdrop-blur-xs z-40 hidden items-center justify-center p-4 transition-opacity">
+        <div id="modal-content" class="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-md p-6 transform transition-all">
+            <!-- Dynamic Modal Body injected by JS -->
+        </div>
+    </div>
+
+    <!-- Top Navigation Bar -->
+    <header class="bg-white border-b border-slate-200/80 sticky top-0 z-30">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+            <div class="flex items-center gap-2.5">
+                <div class="w-9 h-9 rounded-xl bg-brand-600 flex items-center justify-center text-white shadow-sm shadow-brand-600/20">
+                    <i data-lucide="wallet" class="w-5 h-5"></i>
+                </div>
+                <div>
+                    <h1 class="text-lg font-bold tracking-tight text-slate-900 leading-none">LedgerFlow</h1>
+                    <p class="text-xs text-slate-500 mt-0.5 hidden sm:block">Personal Budget & Balance Tracker</p>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-2 sm:gap-3">
+                <!-- Month Selector for Dashboard View -->
+                <div class="relative flex items-center">
+                    <i data-lucide="calendar" class="w-4 h-4 text-slate-400 absolute left-3 pointer-events-none"></i>
+                    <input type="month" id="active-month-picker" aria-label="Select Month"
+                        class="pl-9 pr-3 py-1.5 text-sm font-medium bg-slate-100 hover:bg-slate-200/70 text-slate-700 rounded-xl border border-transparent focus:border-brand-500 focus:bg-white focus:outline-none transition cursor-pointer">
+                </div>
+
+                <!-- Sample Data Toggle / Reset -->
+                <button onclick="openDataMenuModal()" title="Data & Settings"
+                    class="p-2 sm:px-3 sm:py-1.5 text-sm font-medium text-slate-600 hover:text-slate-900 bg-white hover:bg-slate-100 border border-slate-200 rounded-xl flex items-center gap-1.5 transition cursor-pointer">
+                    <i data-lucide="database" class="w-4 h-4"></i>
+                    <span class="hidden md:inline">Data</span>
+                </button>
+
+                <!-- Export CSV Button -->
+                <button onclick="exportToCSV()" title="Export Transactions to CSV"
+                    class="p-2 sm:px-3.5 sm:py-1.5 text-sm font-medium text-white bg-slate-900 hover:bg-slate-800 rounded-xl flex items-center gap-1.5 shadow-xs transition cursor-pointer">
+                    <i data-lucide="download" class="w-4 h-4"></i>
+                    <span class="hidden sm:inline">Export CSV</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Dashboard Container -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6 sm:space-y-8">
+
+        <!-- 1. Dashboard Summary Cards -->
+        <section aria-label="Financial Overview" class="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-6">
+            
+            <!-- Card 1: Current Total Balance -->
+            <div class="bg-white rounded-2xl p-6 border border-slate-200/80 shadow-xs flex flex-col justify-between relative overflow-hidden">
+                <div class="flex items-start justify-between gap-2">
+                    <div>
+                        <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Current Total Balance</span>
+                        <div class="mt-2 flex items-baseline gap-2">
+                            <h2 id="display-total-balance" class="text-3xl sm:text-4xl font-bold tracking-tight text-slate-900">$0.00</h2>
+                        </div>
+                    </div>
+                    <button onclick="openEditBalanceModal()" title="Edit Starting Balance"
+                        class="p-2 text-slate-400 hover:text-brand-600 hover:bg-brand-50 rounded-xl transition cursor-pointer">
+                        <i data-lucide="pencil" class="w-4 h-4"></i>
+                    </button>
+                </div>
+                <div class="mt-4 pt-4 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
+                    <span>Starting Base: <strong id="display-starting-balance" class="text-slate-700 font-semibold">$0.00</strong></span>
+                    <button onclick="quickSwitchToIncome()" class="text-emerald-600 hover:text-emerald-700 font-semibold flex items-center gap-1 cursor-pointer">
+                        <i data-lucide="plus-circle" class="w-3.5 h-3.5"></i> Add Funds
+                    </button>
+                </div>
+            </div>
+
+            <!-- Card 2: Monthly Spending Limit -->
+            <div class="bg-white rounded-2xl p-6 border border-slate-200/80 shadow-xs flex flex-col justify-between">
+                <div class="flex items-start justify-between gap-2">
+                    <div class="w-full">
+                        <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Monthly Spending Limit</span>
+                        <!-- Display Mode -->
+                        <div id="limit-display-wrapper" class="mt-2 flex items-baseline gap-2">
+                            <h2 id="display-monthly-limit" class="text-3xl sm:text-4xl font-bold tracking-tight text-slate-900">$0.00</h2>
+                        </div>
+                        <!-- Inline Edit Mode -->
+                        <form id="limit-inline-form" onsubmit="saveInlineMonthlyLimit(event)" class="mt-2 hidden items-center gap-2">
+                            <div class="relative flex-1">
+                                <span class="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 font-bold text-base">$</span>
+                                <input type="number" id="inline-monthly-limit-input" step="0.01" min="0" required
+                                    class="w-full pl-7 pr-3 py-1.5 text-xl font-bold text-slate-900 bg-slate-50 border border-brand-500 rounded-xl focus:bg-white focus:outline-none">
+                            </div>
+                            <button type="submit" title="Save Limit" class="p-2 bg-brand-600 hover:bg-brand-700 text-white rounded-xl transition cursor-pointer">
+                                <i data-lucide="check" class="w-4 h-4"></i>
+                            </button>
+                            <button type="button" onclick="toggleInlineLimitEdit(false)" title="Cancel" class="p-2 bg-slate-100 hover:bg-slate-200 text-slate-600 rounded-xl transition cursor-pointer">
+                                <i data-lucide="x" class="w-4 h-4"></i>
+                            </button>
+                        </form>
+                    </div>
+                    <button id="btn-toggle-limit-edit" onclick="toggleInlineLimitEdit(true)" title="Edit Monthly Spending Limit"
+                        class="p-2 text-slate-400 hover:text-brand-600 hover:bg-brand-50 rounded-xl transition cursor-pointer shrink-0">
+                        <i data-lucide="pencil" class="w-4 h-4"></i>
+                    </button>
+                </div>
+                <div class="mt-4 pt-4 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
+                    <span id="display-month-label" class="font-medium text-slate-600">Current Month</span>
+                    <button onclick="toggleInlineLimitEdit(true)" class="text-brand-600 hover:text-brand-700 font-semibold cursor-pointer">
+                        Adjust Limit
+                    </button>
+                </div>
+            </div>
+
+            <!-- Card 3: Spent This Month & Remaining Budget -->
+            <div class="bg-white rounded-2xl p-6 border border-slate-200/80 shadow-xs flex flex-col justify-between">
+                <div>
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Spent This Month</span>
+                        <span id="budget-status-badge" class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700">
+                            On Track
+                        </span>
+                    </div>
+                    <div class="mt-2 flex items-baseline justify-between gap-2">
+                        <h2 id="display-monthly-spent" class="text-3xl sm:text-4xl font-bold tracking-tight text-slate-900">$0.00</h2>
+                        <span id="display-spent-percent" class="text-sm font-semibold text-slate-500">0%</span>
+                    </div>
+                </div>
+
+                <!-- Visual Progress Bar -->
+                <div class="mt-4 space-y-2">
+                    <div class="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden">
+                        <div id="budget-progress-bar" class="h-full bg-emerald-500 rounded-full transition-all duration-500 ease-out" style="width: 0%"></div>
+                    </div>
+                    <div class="flex items-center justify-between text-xs">
+                        <span class="text-slate-500">Remaining Budget:</span>
+                        <span id="display-remaining-budget" class="font-bold text-slate-800">$0.00</span>
+                    </div>
+                </div>
+            </div>
+
+        </section>
+
+        <!-- Main Content Grid: Left = Entry Form, Right = Transaction History -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-8 items-start">
+
+            <!-- 2. Expense / Income Entry Form (4 cols on desktop) -->
+            <section aria-label="Log Transaction" class="lg:col-span-4 bg-white rounded-2xl p-6 border border-slate-200/80 shadow-xs">
+                <div class="flex items-center justify-between mb-5">
+                    <h3 class="text-base font-bold text-slate-900">New Entry</h3>
+                    <!-- Type Toggle Pill -->
+                    <div class="inline-flex p-1 bg-slate-100 rounded-xl" role="group" aria-label="Transaction Type">
+                        <button type="button" id="btn-type-expense" onclick="setEntryType('expense')"
+                            class="px-3 py-1.5 text-xs font-semibold rounded-lg bg-white text-slate-900 shadow-xs transition cursor-pointer">
+                            Expense
+                        </button>
+                        <button type="button" id="btn-type-income" onclick="setEntryType('income')"
+                            class="px-3 py-1.5 text-xs font-semibold rounded-lg text-slate-600 hover:text-slate-900 transition cursor-pointer">
+                            + Income
+                        </button>
+                    </div>
+                </div>
+
+                <form id="transaction-form" onsubmit="handleTransactionSubmit(event)" class="space-y-4">
+                    <input type="hidden" id="entry-type" value="expense">
+
+                    <!-- Amount Input -->
+                    <div>
+                        <label for="entry-amount" class="block text-xs font-semibold text-slate-700 mb-1.5">Amount ($)</label>
+                        <div class="relative">
+                            <span class="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 font-semibold text-lg">$</span>
+                            <input type="number" id="entry-amount" step="0.01" min="0.01" required placeholder="0.00"
+                                class="w-full pl-8 pr-4 py-2.5 text-lg font-bold text-slate-900 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 focus:outline-none transition">
+                        </div>
+                    </div>
+
+                    <!-- Description Input -->
+                    <div>
+                        <label for="entry-description" class="block text-xs font-semibold text-slate-700 mb-1.5">What was it for?</label>
+                        <input type="text" id="entry-description" required maxlength="80" placeholder="e.g., Groceries, Coffee, Electric Bill"
+                            class="w-full px-3.5 py-2.5 text-sm text-slate-900 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 focus:outline-none transition">
+                    </div>
+
+                    <!-- Category & Date Row -->
+                    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-4">
+                        <div id="category-field-wrapper">
+                            <label for="entry-category" class="block text-xs font-semibold text-slate-700 mb-1.5">Category</label>
+                            <div class="relative">
+                                <select id="entry-category"
+                                    class="w-full px-3.5 py-2.5 text-sm text-slate-900 bg-slate-50 border border-slate-200 rounded-xl appearance-none focus:bg-white focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 focus:outline-none transition cursor-pointer">
+                                    <option value="Groceries">🛒 Groceries</option>
+                                    <option value="Dining">🍔 Dining</option>
+                                    <option value="Rent & Utilities">🏠 Rent & Utilities</option>
+                                    <option value="Transportation">🚗 Transportation</option>
+                                    <option value="Entertainment">🎬 Entertainment</option>
+                                    <option value="Shopping">🛍️ Shopping</option>
+                                    <option value="Subscriptions">🔄 Subscriptions</option>
+                                    <option value="Other">📦 Other</option>
+                                </select>
+                                <i data-lucide="chevron-down" class="w-4 h-4 text-slate-400 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+                            </div>
+                        </div>
+
+                        <div>
+                            <label for="entry-date" class="block text-xs font-semibold text-slate-700 mb-1.5">Date</label>
+                            <input type="date" id="entry-date" required
+                                class="w-full px-3.5 py-2.5 text-sm text-slate-900 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 focus:outline-none transition cursor-pointer">
+                        </div>
+                    </div>
+
+                    <!-- Submit Button -->
+                    <button type="submit" id="btn-submit-entry"
+                        class="w-full mt-2 py-3 px-4 bg-brand-600 hover:bg-brand-700 active:scale-[0.99] text-white font-semibold text-sm rounded-xl shadow-sm shadow-brand-600/20 flex items-center justify-center gap-2 transition cursor-pointer">
+                        <i data-lucide="plus" class="w-4 h-4"></i>
+                        <span>Log Expense</span>
+                    </button>
+                </form>
+            </section>
+
+            <!-- 3. Transaction History List (8 cols on desktop) -->
+            <section aria-label="Transaction History" class="lg:col-span-8 bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden flex flex-col">
+                <!-- Header & Filters -->
+                <div class="p-5 sm:p-6 border-b border-slate-100 space-y-4">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                        <div>
+                            <h3 class="text-base font-bold text-slate-900">Transaction History</h3>
+                            <p id="history-subtitle" class="text-xs text-slate-500 mt-0.5">Showing transactions for selected month</p>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <label class="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 cursor-pointer select-none bg-slate-100 px-3 py-1.5 rounded-xl hover:bg-slate-200/70 transition">
+                                <input type="checkbox" id="filter-all-months" onchange="renderApp()" class="rounded text-brand-600 focus:ring-brand-500">
+                                <span>Show All Time</span>
+                            </label>
+                        </div>
+                    </div>
+
+                    <!-- Search & Category Filter Bar -->
+                    <div class="grid grid-cols-1 sm:grid-cols-12 gap-3">
+                        <div class="sm:col-span-7 relative">
+                            <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+                            <input type="text" id="filter-search" oninput="renderApp()" placeholder="Search descriptions..."
+                                class="w-full pl-9 pr-3.5 py-2 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-brand-500 focus:outline-none transition">
+                        </div>
+                        <div class="sm:col-span-5 relative">
+                            <select id="filter-category" onchange="renderApp()"
+                                class="w-full px-3.5 py-2 text-sm bg-slate-50 border border-slate-200 rounded-xl appearance-none focus:bg-white focus:border-brand-500 focus:outline-none transition cursor-pointer">
+                                <option value="ALL">All Categories & Income</option>
+                                <option value="INCOME">💰 Income Only</option>
+                                <option value="Groceries">🛒 Groceries</option>
+                                <option value="Dining">🍔 Dining</option>
+                                <option value="Rent & Utilities">🏠 Rent & Utilities</option>
+                                <option value="Transportation">🚗 Transportation</option>
+                                <option value="Entertainment">🎬 Entertainment</option>
+                                <option value="Shopping">🛍️ Shopping</option>
+                                <option value="Subscriptions">🔄 Subscriptions</option>
+                                <option value="Other">📦 Other</option>
+                            </select>
+                            <i data-lucide="filter" class="w-3.5 h-3.5 text-slate-400 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Transaction List Container -->
+                <div id="transaction-list" class="divide-y divide-slate-100 max-h-[540px] overflow-y-auto">
+                    <!-- Dynamic rows injected by JS -->
+                </div>
+            </section>
+
+        </div>
+    </main>
+
+    <!-- Application Logic -->
+    <script>
+        // ==========================================
+        // 1. STATE & CONSTANTS
+        // ==========================================
+        const STORAGE_KEY = 'ledgerflow_budget_state_v1';
+
+        const CATEGORY_META = {
+            'Groceries':        { icon: 'shopping-cart', badgeBg: 'bg-lime-50', badgeText: 'text-lime-700', emoji: '🛒' },
+            'Dining':           { icon: 'utensils', badgeBg: 'bg-orange-50', badgeText: 'text-orange-700', emoji: '🍔' },
+            'Rent & Utilities': { icon: 'home', badgeBg: 'bg-indigo-50', badgeText: 'text-indigo-700', emoji: '🏠' },
+            'Transportation':   { icon: 'car', badgeBg: 'bg-sky-50', badgeText: 'text-sky-700', emoji: '🚗' },
+            'Entertainment':    { icon: 'film', badgeBg: 'bg-purple-50', badgeText: 'text-purple-700', emoji: '🎬' },
+            'Shopping':         { icon: 'shopping-bag', badgeBg: 'bg-pink-50', badgeText: 'text-pink-700', emoji: '🛍️' },
+            'Subscriptions':    { icon: 'repeat', badgeBg: 'bg-cyan-50', badgeText: 'text-cyan-700', emoji: '🔄' },
+            'Other':            { icon: 'package', badgeBg: 'bg-slate-100', badgeText: 'text-slate-700', emoji: '📦' },
+            'Income':           { icon: 'arrow-down-left', badgeBg: 'bg-emerald-50', badgeText: 'text-emerald-700', emoji: '💰' }
+        };
+
+        // Helper: Get local YYYY-MM-DD string
+// ... existing code ... -->
+        // Generate realistic sample data for initial onboarding or reset
+        function createSampleData() {
+            const currentMonth = getCurrentMonthISO();
+            const today = getTodayISO();
+            return {
+                startingBalance: 4250.00,
+                monthlyLimit: 2000.00,
+                transactions: [
+                    { id: 'tx_1', type: 'income', amount: 1850.00, description: 'Bi-weekly Paycheck', category: 'Income', date: `${currentMonth}-01` },
+                    { id: 'tx_2', type: 'expense', amount: 950.00, description: 'Apartment Rent & Electric', category: 'Rent & Utilities', date: `${currentMonth}-02` },
+                    { id: 'tx_3', type: 'expense', amount: 112.45, description: 'Trader Joe\'s Weekly Groceries', category: 'Groceries', date: `${currentMonth}-05` },
+                    { id: 'tx_4', type: 'expense', amount: 15.99, description: 'Cloud Storage & Music Plan', category: 'Subscriptions', date: `${currentMonth}-08` },
+                    { id: 'tx_5', type: 'expense', amount: 42.00, description: 'Gas Station Refill', category: 'Transportation', date: `${currentMonth}-10` },
+                    { id: 'tx_6', type: 'expense', amount: 18.50, description: 'Morning Coffee & Pastry', category: 'Dining', date: today }
+                ]
+            };
+        }
+
+        let appState = {
+// ... existing code ... -->
+        function saveStartingBalance(e) {
+            e.preventDefault();
+            const val = parseFloat(document.getElementById('modal-starting-balance').value);
+            if (isNaN(val)) return;
+            appState.startingBalance = Math.round(val * 100) / 100;
+            saveState();
+            renderApp();
+            closeModal();
+            showToast('Starting balance updated');
+        }
+
+        function toggleInlineLimitEdit(isEditing) {
+            const displayWrapper = document.getElementById('limit-display-wrapper');
+            const inlineForm = document.getElementById('limit-inline-form');
+            const toggleBtn = document.getElementById('btn-toggle-limit-edit');
+            const input = document.getElementById('inline-monthly-limit-input');
+
+            if (isEditing) {
+                input.value = appState.monthlyLimit;
+                displayWrapper.classList.add('hidden');
+                toggleBtn.classList.add('hidden');
+                inlineForm.classList.remove('hidden');
+                inlineForm.classList.add('flex');
+                input.focus();
+                input.select();
+            } else {
+                inlineForm.classList.add('hidden');
+                inlineForm.classList.remove('flex');
+                displayWrapper.classList.remove('hidden');
+                toggleBtn.classList.remove('hidden');
+            }
+        }
+
+        function saveInlineMonthlyLimit(e) {
+            e.preventDefault();
+            const val = parseFloat(document.getElementById('inline-monthly-limit-input').value);
+            if (isNaN(val) || val < 0) {
+                showToast('Please enter a valid non-negative limit.', 'error');
+                return;
+            }
+            appState.monthlyLimit = Math.round(val * 100) / 100;
+            saveState();
+            toggleInlineLimitEdit(false);
+            renderApp();
+            showToast('Monthly spending limit updated');
+        }
+
+        function openEditTransactionModal(id) {
+            const tx = appState.transactions.find(t => t.id === id);
+            if (!tx) return;
+
+            const isIncome = tx.type === 'income';
+            const categories = ['Groceries', 'Dining', 'Rent & Utilities', 'Transportation', 'Entertainment', 'Shopping', 'Subscriptions', 'Other'];
+            const categoryOptions = categories.map(cat =>
+                `<option value="${cat}" ${tx.category === cat ? 'selected' : ''}>${CATEGORY_META[cat].emoji} ${cat}</option>`
+            ).join('');
+
+            openModal(`
+                <div class="flex items-center justify-between mb-4">
+                    <h3 class="text-lg font-bold text-slate-900">Edit ${isIncome ? 'Income' : 'Expense'}</h3>
+                    <button onclick="closeModal()" class="p-1.5 text-slate-400 hover:text-slate-700 rounded-lg cursor-pointer">
+                        <i data-lucide="x" class="w-5 h-5"></i>
+                    </button>
+                </div>
+                <form onsubmit="saveEditedTransaction(event, '${tx.id}')" class="space-y-4">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1.5">Amount ($)</label>
+                        <input type="number" id="edit-tx-amount" step="0.01" min="0.01" required value="${tx.amount}"
+                            class="w-full px-3.5 py-2.5 text-base font-bold bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-brand-500 focus:outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1.5">Description</label>
+                        <input type="text" id="edit-tx-desc" required maxlength="80" value="${escapeHTML(tx.description)}"
+                            class="w-full px-3.5 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-brand-500 focus:outline-none">
+                    </div>
+                    ${!isIncome ? `
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1.5">Category</label>
+                        <select id="edit-tx-category" class="w-full px-3.5 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-brand-500 focus:outline-none">
+                            ${categoryOptions}
+                        </select>
+                    </div>
+                    ` : ''}
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1.5">Date</label>
+                        <input type="date" id="edit-tx-date" required value="${tx.date}"
+                            class="w-full px-3.5 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-brand-500 focus:outline-none">
+                    </div>
+                    <div class="flex justify-end gap-2 pt-2">
+                        <button type="button" onclick="closeModal()" class="px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100 rounded-xl cursor-pointer">Cancel</button>
+                        <button type="submit" class="px-4 py-2 text-sm font-semibold text-white bg-brand-600 hover:bg-brand-700 rounded-xl cursor-pointer">Save Changes</button>
+                    </div>
+                </form>
+            `);
+        }
+
+        function saveEditedTransaction(e, id) {
+            e.preventDefault();
+            const tx = appState.transactions.find(t => t.id === id);
+            if (!tx) return;
+
+            const amount = parseFloat(document.getElementById('edit-tx-amount').value);
+            const description = document.getElementById('edit-tx-desc').value.trim();
+            const date = document.getElementById('edit-tx-date').value;
+
+            if (isNaN(amount) || amount <= 0 || !description || !date) return;
+
+            tx.amount = Math.round(amount * 100) / 100;
+            tx.description = description;
+            tx.date = date;
+            if (tx.type !== 'income') {
+                tx.category = document.getElementById('edit-tx-category').value;
+            }
+
+            saveState();
+            renderApp();
+            closeModal();
+            showToast('Transaction updated');
+        }
+
+        function openDataMenuModal() {
+            openModal(`
+                <div class="flex items-center justify-between mb-4">
+                    <h3 class="text-lg font-bold text-slate-900">Data Management</h3>
+                    <button onclick="closeModal()" class="p-1.5 text-slate-400 hover:text-slate-700 rounded-lg cursor-pointer">
+                        <i data-lucide="x" class="w-5 h-5"></i>
+                    </button>
+                </div>
+                <p class="text-xs text-slate-500 mb-5">
+                    Your budget data is stored automatically in your browser's local storage. You can load sample data to test features or clear everything to start fresh.
+                </p>
+                <div class="space-y-3">
+                    <button onclick="loadSampleDataAction()" class="w-full p-3.5 text-left rounded-xl border border-slate-200 hover:border-brand-300 hover:bg-brand-50/50 transition flex items-center justify-between cursor-pointer">
+                        <div>
+                            <p class="text-sm font-semibold text-slate-900">Load Sample Budget Data</p>
+                            <p class="text-xs text-slate-500">Populates realistic income, expenses, and limits</p>
+                        </div>
+                        <i data-lucide="sparkles" class="w-5 h-5 text-brand-600"></i>
+                    </button>
+                    <div id="reset-confirmation-box">
+                        <button onclick="promptResetConfirmation()" class="w-full p-3.5 text-left rounded-xl border border-rose-200 hover:bg-rose-50/70 transition flex items-center justify-between cursor-pointer">
+                            <div>
+                                <p class="text-sm font-semibold text-rose-700">Reset All Data to Zero</p>
+                                <p class="text-xs text-rose-600/80">Clears all transactions and resets balance to $0.00</p>
+                            </div>
+                            <i data-lucide="rotate-ccw" class="w-5 h-5 text-rose-600"></i>
+                        </button>
+                    </div>
+                </div>
+            `);
+        }
+
+        function promptResetConfirmation() {
+            const box = document.getElementById('reset-confirmation-box');
+            if (!box) return;
+            box.innerHTML = `
+                <div class="p-4 rounded-xl bg-rose-50 border border-rose-200 space-y-3">
+                    <div class="flex items-start gap-2.5">
+                        <i data-lucide="alert-triangle" class="w-5 h-5 text-rose-600 shrink-0 mt-0.5"></i>
+                        <div>
+                            <p class="text-sm font-bold text-rose-900">Are you sure?</p>
+                            <p class="text-xs text-rose-700 mt-0.5">This will permanently delete all recorded transactions and reset your balance to $0.00.</p>
+                        </div>
+                    </div>
+                    <div class="flex items-center justify-end gap-2">
+                        <button type="button" onclick="openDataMenuModal()" class="px-3 py-1.5 text-xs font-semibold text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg cursor-pointer">
+                            Cancel
+                        </button>
+                        <button type="button" onclick="clearAllDataAction()" class="px-3 py-1.5 text-xs font-semibold text-white bg-rose-600 hover:bg-rose-700 rounded-lg cursor-pointer">
+                            Yes, Reset Everything
+                        </button>
+                    </div>
+                </div>
+            `;
+            lucide.createIcons();
+        }
+
+        function loadSampleDataAction() {
+            appState = createSampleData();
+            saveState();
+            document.getElementById('active-month-picker').value = getCurrentMonthISO();
+            renderApp();
+            closeModal();
+            showToast('Sample budget data loaded');
+        }
+
+        function clearAllDataAction() {
+            appState = {
+                startingBalance: 0,
+                monthlyLimit: 1500,
+                transactions: []
+            };
+            saveState();
+            renderApp();
+            closeModal();
+            showToast('All data cleared to $0.00');
+        }
+
+        // ==========================================
+        // 7. CSV EXPORT & UTILITIES
+        // ==========================================
+        function exportToCSV() {
+            if (appState.transactions.length === 0) {
+                showToast('No transactions available to export.', 'error');
+                return;
+            }
+
+            const headers = ['Date', 'Type', 'Category', 'Description', 'Amount'];
+            const rows = appState.transactions
+                .slice()
+                .sort((a, b) => b.date.localeCompare(a.date))
+                .map(tx => {
+                    const signedAmt = tx.type === 'income' ? tx.amount.toFixed(2) : (-tx.amount).toFixed(2);
+                    const safeDesc = `"${tx.description.replace(/"/g, '""')}"`;
+                    return [tx.date, tx.type.toUpperCase(), tx.category, safeDesc, signedAmt].join(',');
+                });
+
+            const csvContent = [headers.join(','), ...rows].join('\n');
+            const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+
+            const link = document.createElement('a');
+            link.href = url;
+            link.setAttribute('download', `ledgerflow_budget_${getTodayISO()}.csv`);
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            URL.revokeObjectURL(url);
+
+            showToast('CSV exported successfully');
+        }
+
+        function escapeHTML(str) {
+            const div = document.createElement('div');
+            div.textContent = str;
+            return div.innerHTML;
+        }
+
+        function showToast(message, variant = 'success') {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            const bgClass = variant === 'error' ? 'bg-rose-600' : 'bg-slate-900';
+
+            toast.className = `${bgClass} text-white text-xs sm:text-sm font-medium px-4 py-3 rounded-xl shadow-lg flex items-center gap-2 transform translate-y-2 opacity-0 transition-all duration-300`;
+            toast.innerHTML = `
+                <i data-lucide="${variant === 'error' ? 'alert-circle' : 'check-circle-2'}" class="w-4 h-4 shrink-0"></i>
+                <span>${escapeHTML(message)}</span>
+            `;
+
+            container.appendChild(toast);
+            lucide.createIcons();
+
+            requestAnimationFrame(() => {
+                toast.classList.remove('translate-y-2', 'opacity-0');
+            });
+
+            setTimeout(() => {
+                toast.classList.add('translate-y-2', 'opacity-0');
+                setTimeout(() => toast.remove(), 300);
+            }, 3000);
+        }
+
+        // ==========================================
+        // 8. INITIALIZATION
+        // ==========================================
+        window.addEventListener('DOMContentLoaded', () => {
+            loadState();
+
+            // Set default dates
+            const monthPicker = document.getElementById('active-month-picker');
+            monthPicker.value = getCurrentMonthISO();
+            monthPicker.addEventListener('change', renderApp);
+
+            document.getElementById('entry-date').value = getTodayISO();
+
+            renderApp();
+            lucide.createIcons();
+        });
+    </script>
+</body>
+</html>
